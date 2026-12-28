@@ -76,7 +76,7 @@ package hdmi_pkg;
     pb    = '0;
     pb[0] = 8'h12;   // RGB, active format info valid, underscanned
     pb[1] = 8'h28;   // 16:9, active format same as picture
-    pb[2] = 8'h88;   // IT content, full range RGB
+    pb[2] = 8'h84;   // IT content, limited range RGB (6.6 requires it at 720p)
     pb[3] = 8'd4;    // VIC 4
     return infoframe(8'h82, 8'h02, 8'd13, pb);
   endfunction

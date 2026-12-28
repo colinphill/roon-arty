@@ -1,10 +1,12 @@
-# vivado -mode batch -source vivado/build.tcl -tclargs top_tone|top_arty
+# vivado -mode batch -source vivado/build.tcl -tclargs top_tone|top_arty 7010|7020
 set top  [lindex $argv 0]
+set chip [lindex $argv 1]
+set part xc7z[string range $chip 1 end]clg400-1
 set root [file normalize [file dirname [info script]]/..]
-set out  $root/build/$top
+set out  $root/build/${top}_$chip
 file mkdir $out
 set_param general.maxThreads 8
-create_project -in_memory -part xc7z020clg400-1
+create_project -in_memory -part $part
 set_property target_language Verilog [current_project]
 
 read_verilog -sv [concat $root/rtl/hdmi_pkg.sv \
@@ -27,6 +29,9 @@ if {$top eq "top_arty"} {
     CONFIG.PCW_USE_M_AXI_GP0 1
     CONFIG.PCW_USE_S_AXI_HP0 1
     CONFIG.PCW_S_AXI_HP0_DATA_WIDTH 64
+    CONFIG.PCW_USE_S_AXI_HP2 1
+    CONFIG.PCW_S_AXI_HP2_DATA_WIDTH 64
+    CONFIG.PCW_NUM_F2P_INTR_INPUTS 2
     CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ 100
     CONFIG.PCW_EN_CLK0_PORT 1
     CONFIG.PCW_EN_RST0_PORT 1
@@ -44,7 +49,7 @@ read_xdc $root/vivado/pins_common.xdc
 read_xdc $root/vivado/$top.xdc
 if {$top eq "top_arty"} {set_property PROCESSING_ORDER LATE [get_files $top.xdc]}
 
-synth_design -top $top -part xc7z020clg400-1
+synth_design -top $top -part $part
 opt_design
 place_design
 phys_opt_design
@@ -60,7 +65,7 @@ report_clocks         -file $out/clocks.rpt
 
 set wns [get_property SLACK [get_timing_paths -setup]]
 set whs [get_property SLACK [get_timing_paths -hold]]
-puts "RESULT $top WNS=$wns WHS=$whs"
+puts "RESULT $top $chip WNS=$wns WHS=$whs"
 if {$wns < 0 || $whs < 0} {error "timing not met"}
 write_bitstream -force $out/$top.bit
-puts "RESULT $top bitstream written"
+puts "RESULT $top $chip bitstream written"

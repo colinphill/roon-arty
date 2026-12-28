@@ -1,5 +1,5 @@
 """Drive the serial console of the emulated board and check the results."""
-import re, subprocess, sys, threading, time
+import os, re, subprocess, sys, threading, time
 
 p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 buf, fails = "", []
@@ -18,13 +18,14 @@ def wait(pat, t):
         time.sleep(0.2)
     print(buf[-4000:]); print("TEST FAILED: timed out waiting for", pat); p.kill(); sys.exit(1)
 
+count = 0
 def run(cmd, t=60):
-    global buf
-    buf = ""
-    p.stdin.write(f"{cmd}; echo RC=$?=\n".encode()); p.stdin.flush()
-    m = wait(r"RC=(\d+)=", t); time.sleep(0.2)
-    text = buf.split("\n", 1)[1].split("RC=")[0].replace("\r", "").strip()
-    return int(m[1]), text
+    """Runs a command between two numbered marks, so late console output cannot confuse it."""
+    global buf, count
+    count += 1; buf = ""
+    p.stdin.write(f"echo BEG{count}; {cmd}; echo END{count}=$?=\n".encode()); p.stdin.flush()
+    m = wait(rf"(?ms)^(?:\x1b\[\?2004l\r)?BEG{count}\r?$(.*?)END{count}=(\d+)=", t)
+    return int(m[2]), m[1].replace("\r", "").strip()
 
 def check(name, cmd, want=None, rc=0, t=60):
     code, text = run(cmd, t)
@@ -34,11 +35,24 @@ def check(name, cmd, want=None, rc=0, t=60):
     return text
 
 wait(r"root@roon-arty:~# ", 300)
-run("stty cols 200; dmesg -n 1; export TERM=dumb; systemctl stop roonbridge")
+run("stty cols 200; dmesg -n 1; export TERM=dumb; systemctl stop roonbridge roon-screen")
 check("kernel", "uname -r", r"6\.12.*-roon")
 check("fixed MAC address", "cat /etc/systemd/network/eth.network.d/mac.conf; cat /sys/class/net/e*0/address", r"MACAddress=(02(?::\w\w){5}).*\1")
+# --- SSH logins
+def ssh(pw):
+    run("cat > /tmp/pw <<'X'\n" + pw + "\nX\nprintf '#!/bin/sh\\ncat /tmp/pw\\n' > /tmp/ask; chmod +x /tmp/ask")
+    return "SSH_ASKPASS=/tmp/ask SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 root@127.0.0.1 'echo logged-in-$((40+2))' 2>&1"
+password = os.environ.get("ROOT_PASSWORD")
+check("SSH server starts", "for i in $(seq 90); do systemctl -q is-active ssh && exec 3<>/dev/tcp/127.0.0.1/22 && break; sleep 1; done 2>/dev/null; systemctl is-active ssh", "^active", t=120)
+if password:
+    check("SSH accepts the root password", ssh(password), "logged-in-42", t=120)
+    check("SSH refuses a wrong password", ssh(password + "x"), "Permission denied", rc=255, t=120)
+else:
+    check("root has no password", "grep -c '^root:[*!]' /etc/shadow", "^1$")
+    check("SSH refuses passwords for root", ssh("guess"), "Permission denied", rc=255, t=120)
 # --- hardware path against the imitation registers
-run("/boot/fake_hw > /tmp/hw.log 2>&1 & sleep 1")
+# real-time priority: hardware does not wait for its turn
+run("chrt -f 50 /boot/fake_hw > /tmp/hw.log 2>&1 & sleep 1")
 check("driver loads on hardware path", "modprobe roon_hdmi; sleep 1; dmesg | grep roon-hdmi", 'cannot read EDID.*ready')
 def regs(dsd, ch, fs):
     """Expected registers, worked out from the HDMI 1.3a tables."""
@@ -56,8 +70,28 @@ for dsd, ch, fs in [(0, 2, 44100), (0, 2, 48000), (0, 2, 192000), (0, 6, 88200),
     if not 1900 < ms < 3500: fails.append(f"play time {ms}"); print("FAIL two seconds of audio took", ms, "ms")
 check("same format keeps the link up", ": > /tmp/hw.log; aplay -q -D hw:0,0 -t raw -f DSD_U32_BE -c 6 -r 88200 /tmp/a; grep -c ctrl=3 /tmp/hw.log", "1")
 check("no transfer faults", "dmesg | grep -c 'transfer fault'", "^0$", rc=1)
+# --- screen
+check("screen service waits without a screen", "systemctl show -p SubState roon-screen; cat /sys/fs/cgroup/system.slice/roon-screen.service/cpu.max 2>/dev/null; systemctl stop roon-screen; ls /dev/fb0", rc=None)
+check("screen driver loads", "modprobe -r roon_screen; modprobe roon_screen; sleep 1; dmesg | grep roon-screen", "fb0 ready")
+check("page flips, reads and writes", "python3 -B /boot/fb_check.py basic", "flips ok.*rate ok.*bounds ok")
+check("audio keeps playing while the screen driver goes and comes", "aplay -q -D hw:0,0 -t raw -f DSD_U32_BE -c 6 -r 88200 -d 10 /dev/zero 2>/tmp/aplay.err & P=$!; sleep 1; for i in 1 2 3; do modprobe -r roon_screen && modprobe roon_screen; done; kill -0 $P && echo overlapped; wait $P; echo aplay=$? errors=$(wc -l < /tmp/aplay.err)", "overlapped.*aplay=0 errors=0")
+check("driver cannot be removed while in use", "(exec 5<>/dev/fb0; modprobe -r roon_screen 2>&1)", "in use", rc=1)
+run("(python3 -B /boot/fake_roon.py > /tmp/fr.log 2>&1 &); sleep 1; for i in $(seq 60); do curl -s http://127.0.0.1:9330/ctl?status && break; sleep 1; done; ctl() { curl -s http://127.0.0.1:9330/ctl?$1; }", 90)
+check("screen service starts", "systemctl start roon-screen; for i in $(seq 60); do journalctl -u roon-screen -o cat | grep approval && break; sleep 1; done; systemctl is-active roon-screen", "^.*approval.*active", t=120)
+print(check("sound comes first", "P=$(systemctl show -p MainPID --value roon-screen); C=/sys/fs/cgroup/system.slice/roon-screen.service; cat $C/cpu.max $C/cpu.idle $C/memory.max; chrt -p $P; ps -o ni,rss,time -p $P 2>/dev/null || grep VmRSS /proc/$P/status", "60000 100000\n1\n.*SCHED_IDLE"))
+print(check("drawing time", "cd /opt/roon-screen; time python3 -c 'import time, render; t = time.time(); p = render.Picture(render.Now(\"Title\", \"Artist\", \"Album\")); print(\"draw\", time.time() - t); t = time.time(); p.image.tobytes(\"raw\", \"BGRX\"); print(\"convert\", time.time() - t)'", "draw"))
+run("ctl approve; dmesg -C; chrt -f 20 aplay -q -D hw:0,0 -t raw -f DSD_U32_BE -c 6 -r 88200 -d 900 /dev/zero 2>/tmp/aplay.err & ctl play")
+print(check("picture on screen", "for i in $(seq 40); do python3 -B /boot/fb_check.py art 220 30 30 && break; sleep 2; done", "art ok", t=240))
+code, text = run("python3 -B /boot/fb_check.py export", 120)
+m = re.search(r"JPEG:([A-Za-z0-9+/=\s]+):END", text)
+if m: open("/w/build/qemu_screen.jpg", "wb").write(__import__("base64").b64decode("".join(m[1].split())))
+check("picture exported", "true" if m else "false")
+check("progress moves", "for i in 1 2 3 4 5; do python3 -B /boot/fb_check.py moving | grep ok && break; done", "moving ok", t=120)
+check("no audio underruns with the screen running", "dmesg | grep -ci underrun; pgrep -c aplay", "^0\n1")
+run("ctl stop; pkill aplay")
+check("service stops and blanks", ": > /tmp/hw.log; time systemctl stop roon-screen; sleep 0.5; cat /tmp/hw.log; journalctl -u roon-screen -o cat | tail -5", "SCREEN on=0", t=120)
+run("pkill -f fake_roon; modprobe -r roon_screen; pkill fake_hw")
 check("driver unloads from hardware", "modprobe -r roon_hdmi")
-run("pkill fake_hw")
 # --- stub mode
 check("driver loads in stub mode", "modprobe roon_hdmi stub=1; sleep 1; aplay -l; dmesg | tail -5", "Arty HDMI.*4 audio descriptors, mode mask 0xfffff")
 print(check("ELD proc file", "cat '/proc/asound/card0/eld#0.0'", "monitor_name\\s+Stub AVR.*sad_count\\s+4.*sad3_coding_type\\s+\\[0x9\\]\\s+sad3_channels\\s+6"))

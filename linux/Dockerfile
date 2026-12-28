@@ -6,4 +6,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates curl bzip2 xz-utils cpio kmod rsync file \
     mmdebstrap qemu-user-static qemu-system-arm uidmap \
     dosfstools mtools e2fsprogs fdisk u-boot-tools \
+    python3-pil python3-pip fonts-noto-core fonts-noto-cjk \
   && rm -rf /var/lib/apt/lists/*

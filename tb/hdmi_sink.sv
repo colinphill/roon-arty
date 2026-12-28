@@ -15,6 +15,8 @@ module hdmi_sink
   longint now       = 0;
   int     n_islands = 0, n_lines = 0, max_island = 0, n_frames = 0;
   logic [23:0] last_pixel;
+  logic        pix_ev = 0;         // toggles for every pixel, once the raster is known
+  int          pix_col, pix_row;
 
   function void err(string s);
     errors++;
@@ -112,6 +114,7 @@ module hdmi_sink
         end else begin
           cnt++;
           last_pixel = {pix_dec(tmds[2]), pix_dec(tmds[1]), pix_dec(tmds[0])};
+          if (vs_t != 0) begin pix_col = cnt - 1; pix_row = vis; pix_ev = ~pix_ev; end
           if (CHECK_PIXELS && vs_t != 0 &&
               last_pixel != {8'(cnt-1), 8'(vis), 8'(cnt-1) ^ 8'(vis)}) err("pixel value");
           for (int i = 0; i < 3; i++) begin

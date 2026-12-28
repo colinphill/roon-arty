@@ -1,0 +1,2 @@
+roonapi==0.1.6 --hash=sha256:811197037679ca834883a761e5e89e82fe0e6ae890d0009a4a6f0adf3eaf18e1
+websocket-client==1.8.0 --hash=sha256:17b44cc997f5c498e809b22cdf2d9c7a9e71c02c8cc2b6c56e7c2d1239bfa526

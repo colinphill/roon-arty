@@ -1,4 +1,5 @@
-# Arty Z7-20 pins used by both images. Source: Digilent Arty-Z7-20-Master.xdc
+# Arty Z7-10 and Z7-20 pins used by both images; the two boards agree on all of
+# them. Source: Digilent Arty-Z7-10-Master.xdc and Arty-Z7-20-Master.xdc
 set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33} [get_ports clk125]
 create_clock -name clk125 -period 8.000 [get_ports clk125]
 

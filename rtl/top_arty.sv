@@ -1,4 +1,4 @@
-// Arty Z7-20 player image: PS7, register and DMA core, HDMI output.
+// Arty Z7 player image: PS7, audio core, screen core, HDMI output.
 module top_arty (
   inout  wire  [14:0] DDR_addr,
   inout  wire  [2:0]  DDR_ba,
@@ -19,20 +19,29 @@ module top_arty (
   output logic [2:0]  hdmi_tx_d_p, hdmi_tx_d_n
 );
   logic aclk, fclk_rst_n, arst;
-  logic irq;
+  logic irq, irq_v;
 
-  // GP0: registers
+  // GP0: registers, split between the audio core (page 0) and the screen (page 1)
   logic        s_awvalid, s_awready, s_wvalid, s_wready, s_wlast, s_bvalid, s_bready;
   logic        s_arvalid, s_arready, s_rvalid, s_rready, s_rlast;
   logic [31:0] s_awaddr, s_araddr, s_wdata, s_rdata;
   logic [11:0] s_awid, s_bid, s_arid, s_rid;
   logic [3:0]  s_wstrb, s_arlen;
-  // HP0: audio buffer reads
+  logic [1:0]       p_awvalid, p_awready, p_wvalid, p_wready, p_bvalid, p_bready;
+  logic [1:0]       p_arvalid, p_arready, p_rvalid, p_rready, p_rlast;
+  logic [1:0][31:0] p_rdata;
+  logic [1:0][11:0] p_bid, p_rid;
+  // HP0: audio buffer reads. HP2: picture reads, on another DDR controller port
   logic        m_arvalid, m_arready, m_rvalid, m_rready, m_rlast;
   logic [31:0] m_araddr;
   logic [3:0]  m_arlen;
   logic [63:0] m_rdata;
   logic [1:0]  m_rresp;
+  logic        v_arvalid, v_arready, v_rvalid, v_rready, v_rlast;
+  logic [31:0] v_araddr;
+  logic [3:0]  v_arlen;
+  logic [63:0] v_rdata;
+  logic [1:0]  v_rresp;
 
   logic scl_i, scl_o, scl_t, sda_i, sda_o, sda_t;
   IOBUF u_scl (.I(scl_o), .O(scl_i), .T(scl_t), .IO(hdmi_tx_scl));
@@ -46,7 +55,7 @@ module top_arty (
     .PS_CLK, .PS_PORB, .PS_SRSTB,
 
     .USB0_VBUS_PWRFAULT(1'b0), .USB0_VBUS_PWRSELECT(), .USB0_PORT_INDCTL(),
-    .FCLK_CLK0(aclk), .FCLK_RESET0_N(fclk_rst_n), .IRQ_F2P(irq),
+    .FCLK_CLK0(aclk), .FCLK_RESET0_N(fclk_rst_n), .IRQ_F2P({irq_v, irq}),
     .I2C0_SCL_I(scl_i), .I2C0_SCL_O(scl_o), .I2C0_SCL_T(scl_t),
     .I2C0_SDA_I(sda_i), .I2C0_SDA_O(sda_o), .I2C0_SDA_T(sda_t),
 
@@ -79,7 +88,24 @@ module top_arty (
     .S_AXI_HP0_WVALID(1'b0), .S_AXI_HP0_WREADY(), .S_AXI_HP0_WDATA(64'd0), .S_AXI_HP0_WID(6'd0),
     .S_AXI_HP0_WSTRB(8'd0), .S_AXI_HP0_WLAST(1'b0), .S_AXI_HP0_WRISSUECAP1_EN(1'b0),
     .S_AXI_HP0_WCOUNT(), .S_AXI_HP0_WACOUNT(),
-    .S_AXI_HP0_BVALID(), .S_AXI_HP0_BREADY(1'b1), .S_AXI_HP0_BID(), .S_AXI_HP0_BRESP());
+    .S_AXI_HP0_BVALID(), .S_AXI_HP0_BREADY(1'b1), .S_AXI_HP0_BID(), .S_AXI_HP0_BRESP(),
+
+    .S_AXI_HP2_ACLK(aclk),
+    .S_AXI_HP2_ARVALID(v_arvalid), .S_AXI_HP2_ARREADY(v_arready), .S_AXI_HP2_ARADDR(v_araddr),
+    .S_AXI_HP2_ARID(6'd0), .S_AXI_HP2_ARLEN(v_arlen), .S_AXI_HP2_ARSIZE(3'b011),
+    .S_AXI_HP2_ARBURST(2'b01), .S_AXI_HP2_ARLOCK(2'b00), .S_AXI_HP2_ARCACHE(4'b0011),
+    .S_AXI_HP2_ARPROT(3'b000), .S_AXI_HP2_ARQOS(4'd0),
+    .S_AXI_HP2_RVALID(v_rvalid), .S_AXI_HP2_RREADY(v_rready), .S_AXI_HP2_RDATA(v_rdata),
+    .S_AXI_HP2_RID(), .S_AXI_HP2_RLAST(v_rlast), .S_AXI_HP2_RRESP(v_rresp),
+    .S_AXI_HP2_RDISSUECAP1_EN(1'b0), .S_AXI_HP2_RCOUNT(), .S_AXI_HP2_RACOUNT(),
+    // write channels unused
+    .S_AXI_HP2_AWVALID(1'b0), .S_AXI_HP2_AWREADY(), .S_AXI_HP2_AWADDR(32'd0), .S_AXI_HP2_AWID(6'd0),
+    .S_AXI_HP2_AWLEN(4'd0), .S_AXI_HP2_AWSIZE(3'b011), .S_AXI_HP2_AWBURST(2'b01),
+    .S_AXI_HP2_AWLOCK(2'b00), .S_AXI_HP2_AWCACHE(4'd0), .S_AXI_HP2_AWPROT(3'd0), .S_AXI_HP2_AWQOS(4'd0),
+    .S_AXI_HP2_WVALID(1'b0), .S_AXI_HP2_WREADY(), .S_AXI_HP2_WDATA(64'd0), .S_AXI_HP2_WID(6'd0),
+    .S_AXI_HP2_WSTRB(8'd0), .S_AXI_HP2_WLAST(1'b0), .S_AXI_HP2_WRISSUECAP1_EN(1'b0),
+    .S_AXI_HP2_WCOUNT(), .S_AXI_HP2_WACOUNT(),
+    .S_AXI_HP2_BVALID(), .S_AXI_HP2_BREADY(1'b1), .S_AXI_HP2_BID(), .S_AXI_HP2_BRESP());
 
   logic rst_n_s;
   cdc_sync u_rst (.clk(aclk), .d(fclk_rst_n), .q(rst_n_s));
@@ -91,10 +117,42 @@ module top_arty (
     .clk125, .pclk, .prst, .locked, .tmds, .hdmi_clk_p(hdmi_tx_clk_p), .hdmi_clk_n(hdmi_tx_clk_n),
     .hdmi_d_p(hdmi_tx_d_p), .hdmi_d_n(hdmi_tx_d_n));
 
-  // The picture is black for now. A now-playing screen plugs in here.
+  axi_split u_split (
+    .clk(aclk), .rst(arst),
+    .awvalid(s_awvalid), .awready(s_awready), .awsel(s_awaddr[12]), .wvalid(s_wvalid), .wready(s_wready),
+    .bvalid(s_bvalid), .bready(s_bready), .bid(s_bid),
+    .arvalid(s_arvalid), .arready(s_arready), .arsel(s_araddr[12]),
+    .rvalid(s_rvalid), .rready(s_rready), .rdata(s_rdata), .rid(s_rid), .rlast(s_rlast),
+    .m_awvalid(p_awvalid), .m_awready(p_awready), .m_wvalid(p_wvalid), .m_wready(p_wready),
+    .m_bvalid(p_bvalid), .m_bready(p_bready), .m_bid(p_bid),
+    .m_arvalid(p_arvalid), .m_arready(p_arready), .m_rvalid(p_rvalid), .m_rready(p_rready),
+    .m_rdata(p_rdata), .m_rid(p_rid), .m_rlast(p_rlast));
+
+  logic [10:0] pix_x;
+  logic [9:0]  pix_y;
+  logic        pix_frame;
+  logic [23:0] pix_rgb;
   roon_hdmi_core u_core (
-    .aclk, .arst, .*, .hpd_async(~hdmi_tx_hpdn),
-    .pix_x(), .pix_y(), .pix_frame(), .pix_rgb(24'h000000));
+    .aclk, .arst,
+    .s_awvalid(p_awvalid[0]), .s_awready(p_awready[0]), .s_awaddr, .s_awid,
+    .s_wvalid(p_wvalid[0]), .s_wready(p_wready[0]), .s_wdata, .s_wstrb, .s_wlast,
+    .s_bvalid(p_bvalid[0]), .s_bready(p_bready[0]), .s_bid(p_bid[0]),
+    .s_arvalid(p_arvalid[0]), .s_arready(p_arready[0]), .s_araddr, .s_arid, .s_arlen,
+    .s_rvalid(p_rvalid[0]), .s_rready(p_rready[0]), .s_rdata(p_rdata[0]), .s_rid(p_rid[0]), .s_rlast(p_rlast[0]),
+    .m_arvalid, .m_arready, .m_araddr, .m_arlen, .m_rvalid, .m_rready, .m_rdata, .m_rresp, .m_rlast,
+    .irq, .hpd_async(~hdmi_tx_hpdn), .pclk, .prst, .locked,
+    .pix_x, .pix_y, .pix_frame, .pix_rgb, .tmds);
+
+  screen_core u_screen (
+    .aclk, .arst,
+    .s_awvalid(p_awvalid[1]), .s_awready(p_awready[1]), .s_awaddr, .s_awid,
+    .s_wvalid(p_wvalid[1]), .s_wready(p_wready[1]), .s_wdata, .s_wstrb, .s_wlast,
+    .s_bvalid(p_bvalid[1]), .s_bready(p_bready[1]), .s_bid(p_bid[1]),
+    .s_arvalid(p_arvalid[1]), .s_arready(p_arready[1]), .s_araddr, .s_arid, .s_arlen,
+    .s_rvalid(p_rvalid[1]), .s_rready(p_rready[1]), .s_rdata(p_rdata[1]), .s_rid(p_rid[1]), .s_rlast(p_rlast[1]),
+    .m_arvalid(v_arvalid), .m_arready(v_arready), .m_araddr(v_araddr), .m_arlen(v_arlen),
+    .m_rvalid(v_rvalid), .m_rready(v_rready), .m_rdata(v_rdata), .m_rresp(v_rresp), .m_rlast(v_rlast),
+    .irq(irq_v), .pclk, .prst, .locked, .pix_x, .pix_y, .pix_frame, .pix_rgb);
 
   // Heartbeats for both clocks, receiver detected, clocks locked
   logic [26:0] hb_a;

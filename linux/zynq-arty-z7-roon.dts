@@ -23,5 +23,11 @@
 			interrupts = <0 29 4>;		/* IRQ_F2P[0], level high */
 			ddc-i2c-bus = <&i2c0>;
 		};
+
+		hdmi_screen: hdmi-screen@43c01000 {
+			compatible = "roon-arty,hdmi-screen-1.0";
+			reg = <0x43c01000 0x1000>;
+			interrupts = <0 30 4>;		/* IRQ_F2P[1], level high */
+		};
 	};
 };

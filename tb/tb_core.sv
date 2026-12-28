@@ -23,7 +23,7 @@ module tb_core;
   logic [2:0][9:0] tmds;
   logic [10:0] px; logic [9:0] py;
   logic [23:0] rgb;
-  always_ff @(posedge pclk) rgb <= {px[7:0], py[7:0], px[7:0] ^ py[7:0]};
+  logic        pf;
 
   roon_hdmi_core dut (
     .aclk, .arst,
@@ -34,9 +34,18 @@ module tb_core;
     .m_arvalid(mv), .m_arready(mr), .m_araddr(ma), .m_arlen(ml), .m_rvalid(mrv), .m_rready(mrr),
     .m_rdata(md), .m_rresp(2'b00), .m_rlast(mrl),
     .irq, .hpd_async(hpd), .pclk, .prst, .locked(!prst),
-    .pix_x(px), .pix_y(py), .pix_frame(), .pix_rgb(rgb), .tmds);
+    .pix_x(px), .pix_y(py), .pix_frame(pf), .pix_rgb(rgb), .tmds);
 
-  hdmi_sink #(.CHECK_PIXELS(1)) sink (.clk(pclk), .en(!prst), .tmds);
+  hdmi_sink sink (.clk(pclk), .en(!prst), .tmds);
+
+  // The screen runs throughout, so every audio test also covers it
+  screen_rig screen (.aclk, .arst, .pclk, .prst, .px, .py, .pf, .rgb);
+  int pixels = 0;
+  always @(sink.pix_ev) if (screen.checking) begin
+    pixels++;
+    if (sink.last_pixel !== screen.expected(sink.pix_col, sink.pix_row))
+      fail($sformatf("pixel %0d,%0d is %h", sink.pix_col, sink.pix_row, sink.last_pixel));
+  end
 
   int errors = 0;
   function void fail(string s);
@@ -255,6 +264,8 @@ module tb_core;
     int w0, irqs;
     #200 arst <= 0; #100 prst <= 0;
     rreg(8'h00, r); if (r != 32'h52414844) fail("ID");
+    screen.wreg(8'h18, screen.FB0); screen.wreg(8'h08, 1); screen.shown = screen.FB0;
+    fork begin repeat (2) @(posedge pf); #1us; screen.checking = 1; end join_none
     #30us;
     begin
       automatic int rates [6] = '{44100, 48000, 88200, 96000, 176400, 192000};
@@ -308,6 +319,9 @@ module tb_core;
     // Hot plug
     wreg(8'h14, 32'h1F); hpd = 1; #1us; rreg(8'h14, r); if (!r[1]) fail("hpd event");
 
+    screen.rreg(8'h1C, r); if (r != 0) fail($sformatf("%0d late frames", r));
+    if (pixels < 5*1280*720) fail("too few pixels checked");
+    $display("Screen: %0d pixels checked, %0d late frames", pixels, r);
     if (sink.n_frames < 2) fail("no full video frames seen");
     $display("Video: %0d frames, %0d lines, %0d islands", sink.n_frames, sink.n_lines, sink.n_islands);
     if (errors + sink.errors == 0) $display("TEST PASSED");

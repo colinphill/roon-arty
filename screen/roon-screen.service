@@ -1,0 +1,24 @@
+[Unit]
+Description=Now-playing screen
+After=network-online.target dev-fb0.device
+Wants=network-online.target
+RequiresMountsFor=/boot
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /opt/roon-screen/roon_screen.py
+ExecStopPost=-/bin/sh -c 'echo 4 > /sys/class/graphics/fb0/blank'
+TimeoutStopSec=20
+StateDirectory=roon-screen
+Restart=on-failure
+RestartSec=10
+# Sound comes first
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+CPUWeight=idle
+CPUQuota=60%
+MemoryMax=160M
+
+[Install]
+WantedBy=multi-user.target

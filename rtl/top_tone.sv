@@ -1,4 +1,4 @@
-// Stand-alone test image for the Arty Z7-20: no processor, load over JTAG.
+// Stand-alone test image for the Arty Z7: no processor.
 //   BTN0       next format (the four LEDs show the number, 0 to 7)
 //   SW0 up     one channel at a time, two seconds each; down: all channels
 //   LED4 green clocks locked       LED5 blue  receiver detected
@@ -115,13 +115,13 @@ module top_tone
     .rate_shift(cfg.dsd ? 2'd1 : cfg.n > 20'd12544 ? 2'd2 : cfg.n > 20'd6272 ? 2'd1 : 2'd0),
     .m_valid(s_valid), .m_data(s_data), .m_ready(s_ready));
 
-  // Eight colour bars, so the picture shows at a glance that red, green and
+  // Eight colour bars (limited range), so the picture shows at a glance that red, green and
   // blue are on the right lanes: white yellow cyan green magenta red blue black
   logic [10:0] x;
   logic [23:0] rgb;
   logic [2:0]  bar;
   assign bar = 3'(x / 11'd160);
-  always_ff @(posedge pclk) rgb <= {{8{~bar[1]}}, {8{~bar[2]}}, {8{~bar[0]}}} & {24{x < H_ACTIVE}};
+  always_ff @(posedge pclk) rgb <= {bar[1] ? 8'd16 : 8'd235, bar[2] ? 8'd16 : 8'd235, bar[0] ? 8'd16 : 8'd235};
 
   hdmi_tx u_tx (
     .clk(pclk), .rst(prst), .cfg, .audio_en, .flush(1'b0), .running(1'b1),

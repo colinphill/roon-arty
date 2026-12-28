@@ -1,4 +1,4 @@
-# Roon endpoint for the Arty Z7-20
+# Roon endpoint for the Arty Z7
 
 Plays Roon through the board's HDMI output: PCM in 2, 6 or 8 channels up to 192 kHz / 24-bit, and
 native DSD64 in stereo and 5.1. Roon Bridge runs on Debian 12; the ALSA driver and the
@@ -6,26 +6,35 @@ SystemVerilog HDMI transmitter are in this repository.
 
     Roon Bridge -> ALSA (driver/) -> DDR ring buffer -> AXI reader -> FIFO -> HDMI packets (rtl/) -> receiver
 
-The picture is 720p60, black for now. Audio timing is divided from the pixel clock, so N and CTS
+The picture is 720p60 and shows what is playing. Audio timing is divided from the pixel clock, so N and CTS
 are exact and the board sets the pace.
 
 Status: working on an Arty Z7-20 with a Denon AVR-X4800H. Roon plays stereo and multichannel, in
-both PCM and native DSD. Still to do: a now-playing screen.
+both PCM and native DSD. The now-playing screen and the Arty Z7-10 build are new and have only been tested
+in simulation and emulation.
 
 ## Build
 
-    tb/run.sh                    # simulate: pacer, whole core, pin level
-    vivado/build.sh top_tone     # stand-alone test image
-    vivado/build.sh top_arty     # player image
+    tb/run.sh                    # simulate: pacer, whole core, screen, pin level
+    vivado/build.sh top_tone     # stand-alone test design, for the Z7-20 and Z7-10
+    vivado/build.sh top_arty     # player design, for both
     linux/build.sh               # U-Boot, kernel, driver, Debian, SD image (needs Docker)
     linux/build.sh tone          # SD image of the tone test, after the two steps above
-    linux/qemu-test.sh           # boot the SD image in QEMU, test the driver and Roon Bridge
+    linux/qemu-test.sh           # boot the SD image in QEMU, test the drivers, screen and Roon Bridge
+    linux/build.sh screentest    # test the screen program against an imitation Roon Server
 
-`linux/build.sh` puts `~/.ssh/id_ed25519.pub` in the image as root's SSH key. Set `SSH_KEY` to use
-another. No password is set; the serial console logs in as root.
+The SD images work on both boards: U-Boot loads the design that matches the chip.
+
+By default the image has no SSH key and no password; only the serial console logs in, as root.
+Set these when building the image to change that:
+
+    SSH_KEY="$(cat ~/.ssh/id_ed25519.pub)" linux/build.sh image    # log in as root over SSH with this key
+    ROOT_PASSWORD=... linux/build.sh image                         # set root's password, for SSH too
+
+The serial console never asks for a password.
 
 If the processor settings in `vivado/` change, copy `ps7_init_gpl.[ch]` from
-`build/top_arty/ip/arty_ps7/` to `linux/` and rebuild U-Boot.
+`build/top_arty_7020/ip/arty_ps7/` to `linux/` and rebuild U-Boot.
 
 ## First hardware test: tones, no Linux
 
@@ -60,6 +69,24 @@ Useful checks over SSH or the serial console (115200 baud):
     cat /proc/asound/card0/pcm0p/sub0/hw_params  # what Roon is sending: look for DSD_U32_BE
     dmesg | grep roon-hdmi
 
+## Now-playing screen
+
+The TV shows artwork, title, artist, album, progress and the format being sent. In Roon, open
+Settings > Extensions and enable "Arty Now Playing" once.
+
+Settings are in `screen.conf` on the card's boot partition, which any computer can edit:
+
+- `zone`: the Roon zone to follow, "Arty HDMI" unless you renamed the device.
+- `server`: the Roon Server's address, if it is not found by itself.
+- `screen = off`: black picture.
+
+It goes black 5 minutes after playback stops, or after 30 minutes paused. It runs at the lowest
+priority with a CPU limit, so sound comes first. To look closer, or to switch it off:
+
+    journalctl -u roon-screen
+    cat /sys/bus/platform/devices/43c01000.hdmi-screen/late_frames    # should stay at 0
+    systemctl disable --now roon-screen
+
 ## Driver options
 
 - `stub=1`: no hardware; logs the format and active channels an application sends.
@@ -72,4 +99,11 @@ Useful checks over SSH or the serial console (115200 baud):
 - `tb/` testbenches. `hdmi_sink.sv` is an independent receiver with code tables taken from the
   text of the HDMI 1.3a specification.
 - `vivado/` build scripts and constraints. `ps7_board.tcl` is from Digilent's board files (MIT).
-- `driver/` ALSA driver. `linux/` boot files, image scripts, QEMU test.
+- `driver/` ALSA and framebuffer drivers. `screen/` now-playing program. `linux/` boot files, image scripts, QEMU test.
+
+## Licence
+
+GPL-3.0, see `LICENSE`, except for files that carry their own notice: the kernel drivers and device
+trees (GPL-2.0, as the kernel needs), `linux/ps7_init_gpl.[ch]` (Xilinx, GPL-2.0 or later) and
+`vivado/ps7_board.tcl` (Digilent, MIT). The build scripts download Roon Bridge, Debian, Linux, U-Boot and
+the `roonapi` library, which have their own terms. This project is not affiliated with Roon Labs.

@@ -1,6 +1,27 @@
-# PS7 settings for the Arty Z7-20: DDR timing, MIO and clocks.
-# Converted from Digilent's vivado-boards arty-z7-20/A.0 preset.xml (MIT License,
-# Copyright (c) 2021 Digilent, Inc.).
+# PS7 settings for the Arty Z7-10 and Z7-20 (identical): DDR timing, MIO and clocks.
+# Converted from Digilent's vivado-boards arty-z7-20/A.0 preset.xml, whose licence is:
+#
+# MIT License
+#
+# Copyright (c) 2021 Digilent, Inc.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 set ps7_board {
   CONFIG.PCW_DDR_RAM_BASEADDR {0x00100000}
   CONFIG.PCW_DDR_RAM_HIGHADDR {0x1FFFFFFF}

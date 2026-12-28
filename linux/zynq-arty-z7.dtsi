@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* Digilent Arty Z7-20: parts common to U-Boot and Linux. */
+/* Digilent Arty Z7-10 and Z7-20: parts common to U-Boot and Linux. */
 #include <dt-bindings/gpio/gpio.h>
 
 / {
-	model = "Digilent Arty Z7-20";
+	model = "Digilent Arty Z7";
 	compatible = "digilent,zynq-arty-z7", "xlnx,zynq-7000";
 
 	aliases {
