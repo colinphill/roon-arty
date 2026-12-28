@@ -1,0 +1,72 @@
+# Roon endpoint for the Arty Z7-20
+
+Plays Roon through the board's HDMI output: PCM in 2, 6 or 8 channels up to 192 kHz / 24-bit, and
+native DSD64 in stereo and 5.1. Roon Bridge runs on Debian 12; the ALSA driver and the
+SystemVerilog HDMI transmitter are in this repository.
+
+    Roon Bridge -> ALSA (driver/) -> DDR ring buffer -> AXI reader -> FIFO -> HDMI packets (rtl/) -> receiver
+
+The picture is 720p60, black for now. Audio timing is divided from the pixel clock, so N and CTS
+are exact and the board sets the pace.
+
+## Build
+
+    tb/run.sh                    # simulate: pacer, whole core, pin level
+    vivado/build.sh top_tone     # stand-alone test image
+    vivado/build.sh top_arty     # player image
+    linux/build.sh               # U-Boot, kernel, driver, Debian, SD image (needs Docker)
+    linux/build.sh tone          # SD image of the tone test, after the two steps above
+    linux/qemu-test.sh           # boot the SD image in QEMU, test the driver and Roon Bridge
+
+`linux/build.sh` puts `~/.ssh/id_ed25519.pub` in the image as root's SSH key. Set `SSH_KEY` to use
+another. No password is set; the serial console logs in as root.
+
+If the processor settings in `vivado/` change, copy `ps7_init_gpl.[ch]` from
+`build/top_arty/ip/arty_ps7/` to `linux/` and rebuild U-Boot.
+
+## First hardware test: tones, no Linux
+
+Connect HDMI out (the port marked TX) to the receiver. Then either write `build/out/tone_sdcard.img`
+to a microSD card, set the boot jumper to SD and power up, or connect USB to the PC and run:
+
+    vivado/program_tone.sh
+
+Colour bars should appear. BTN0 steps through the formats and the LEDs show the number:
+
+0. PCM stereo 48 kHz
+1. PCM stereo 44.1 kHz
+2. PCM stereo 192 kHz
+3. PCM 5.1 96 kHz
+4. PCM 7.1 48 kHz
+5. PCM 7.1 192 kHz
+6. DSD64 stereo
+7. DSD64 5.1
+
+With SW0 up, channels sound one at a time for two seconds each, in the order FL, FR, RL, RR, FC,
+LFE, SL, SR. Start with the volume low.
+
+## Player
+
+Write `build/out/sdcard.img` to a microSD card, set the boot jumper to SD, connect Ethernet and
+HDMI, and power up. In Roon, open Settings > Audio, enable "Arty HDMI", then in its device setup
+choose Native for DSD playback and the channel layout your receiver uses.
+
+Useful checks over SSH or the serial console (115200 baud):
+
+    cat /proc/asound/card0/eld#0.0             # what the receiver says it accepts
+    cat /proc/asound/card0/pcm0p/sub0/hw_params  # what Roon is sending: look for DSD_U32_BE
+    dmesg | grep roon-hdmi
+
+## Driver options
+
+- `stub=1`: no hardware; logs the format and active channels an application sends.
+- `ignore_edid=1`: offer every format whatever the receiver reports.
+- `preroll_ms=300`: silence after a format change while the receiver locks.
+
+## Layout
+
+- `rtl/` transmitter, DMA, board tops. `docs/registers.md` has the register map.
+- `tb/` testbenches. `hdmi_sink.sv` is an independent receiver with code tables taken from the
+  text of the HDMI 1.3a specification.
+- `vivado/` build scripts and constraints. `ps7_board.tcl` is from Digilent's board files (MIT).
+- `driver/` ALSA driver. `linux/` boot files, image scripts, QEMU test.
