@@ -9,6 +9,9 @@ SystemVerilog HDMI transmitter are in this repository.
 The picture is 720p60, black for now. Audio timing is divided from the pixel clock, so N and CTS
 are exact and the board sets the pace.
 
+Status: working on an Arty Z7-20 with a Denon AVR-X4800H. Roon plays stereo and multichannel, in
+both PCM and native DSD. Still to do: a now-playing screen.
+
 ## Build
 
     tb/run.sh                    # simulate: pacer, whole core, pin level
