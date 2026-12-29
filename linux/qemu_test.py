@@ -34,22 +34,30 @@ def check(name, cmd, want=None, rc=0, t=60):
     if not ok: fails.append(name)
     return text
 
-wait(r"root@roon-arty:~# ", 300)
+password = os.environ.get("ROOT_PASSWORD") or "roon"
+def send(text):
+    global buf
+    buf = ""; p.stdin.write((text + "\n").encode()); p.stdin.flush()
+wait(r"roon-arty login: ", 300)
+if re.search(r"root@roon-arty|automatic login", buf): fails.append("console logs in by itself")
+time.sleep(5); send("roon"); wait(r"Password: ", 60)
+send(password); wait(r"roon@roon-arty:~\$ ", 120)
+send("sudo -i"); wait(r"password for roon: ", 60)
+send(password); wait(r"root@roon-arty:~# ", 60)
+print("ok   console asks for a login, sudo asks for the password")
 run("stty cols 200; dmesg -n 1; export TERM=dumb; systemctl stop roonbridge roon-screen")
 check("kernel", "uname -r", r"6\.12.*-roon")
 check("fixed MAC address", "cat /etc/systemd/network/eth.network.d/mac.conf; cat /sys/class/net/e*0/address", r"MACAddress=(02(?::\w\w){5}).*\1")
+check("root file system fills the card", "for i in $(seq 90); do [ -e /var/lib/root-grown ] && break; sleep 2; done; systemctl is-failed grow-root; df -m --output=size / | tail -1", r"inactive\s+3[6-9]\d\d$", t=240)
 # --- SSH logins
-def ssh(pw):
+def ssh(pw, user="roon"):
     run("cat > /tmp/pw <<'X'\n" + pw + "\nX\nprintf '#!/bin/sh\\ncat /tmp/pw\\n' > /tmp/ask; chmod +x /tmp/ask")
-    return "SSH_ASKPASS=/tmp/ask SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 root@127.0.0.1 'echo logged-in-$((40+2))' 2>&1"
-password = os.environ.get("ROOT_PASSWORD")
+    return f"SSH_ASKPASS=/tmp/ask SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=no -o NumberOfPasswordPrompts=1 {user}@127.0.0.1 'echo logged-in-$((40+2))' 2>&1"
 check("SSH server starts", "for i in $(seq 90); do systemctl -q is-active ssh && exec 3<>/dev/tcp/127.0.0.1/22 && break; sleep 1; done 2>/dev/null; systemctl is-active ssh", "^active", t=120)
-if password:
-    check("SSH accepts the root password", ssh(password), "logged-in-42", t=120)
-    check("SSH refuses a wrong password", ssh(password + "x"), "Permission denied", rc=255, t=120)
-else:
-    check("root has no password", "grep -c '^root:[*!]' /etc/shadow", "^1$")
-    check("SSH refuses passwords for root", ssh("guess"), "Permission denied", rc=255, t=120)
+check("SSH accepts the password of user roon", ssh(password), "logged-in-42", t=120)
+check("SSH refuses a wrong password", ssh(password + "x"), "Permission denied", rc=255, t=120)
+check("SSH refuses root", ssh(password, "root"), "Permission denied", rc=255, t=120)
+check("root has no password", "grep -c '^root:[*!]' /etc/shadow", "^1$")
 # --- hardware path against the imitation registers
 # real-time priority: hardware does not wait for its turn
 run("chrt -f 50 /boot/fake_hw > /tmp/hw.log 2>&1 & sleep 1")

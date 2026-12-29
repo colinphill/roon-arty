@@ -17,10 +17,17 @@ echo ":arm:M::$magic:$mask:/usr/bin/qemu-arm-static:F" > /proc/sys/fs/binfmt_mis
 
 pkgs=systemd-sysv,systemd-resolved,systemd-timesyncd,dbus,udev,kmod,openssh-server,iproute2,iputils-ping
 pkgs+=,alsa-utils,libasound2,libicu72,libssl3,libstdc++6,ca-certificates,curl,bzip2,avahi-daemon,libnss-mdns
-pkgs+=,i2c-tools,ethtool,less,nano,python3,python3-pil,libraqm0
+pkgs+=,i2c-tools,ethtool,less,nano,python3,python3-pil,libraqm0,fdisk,sudo
+# Leave out manuals, translations and the USB/PCI hardware database, but keep the licences.
+# dpkg on the board remembers this, so upgrades leave them out too.
+slim=()
+for p in /usr/share/man /usr/share/info /usr/share/doc /usr/share/locale /lib/udev/hwdb.d /usr/lib/udev/hwdb.d; do
+  slim+=(--dpkgopt="path-exclude=$p/*")
+done
+slim+=(--dpkgopt='path-include=/usr/share/doc/*/copyright' --dpkgopt='path-include=/usr/share/locale/locale.alias')
 rm -rf /tmp/r
 mmdebstrap --mode=root --variant=minbase --architectures=armhf --skip=check/qemu \
-  --include="$pkgs" bookworm /tmp/r \
+  "${slim[@]}" --include="$pkgs" bookworm /tmp/r \
   "deb http://deb.debian.org/debian bookworm main" \
   "deb http://deb.debian.org/debian bookworm-updates main" \
   "deb http://security.debian.org/debian-security bookworm-security main"
@@ -55,15 +62,43 @@ ExecStart=/usr/local/sbin/fixed-mac
 [Install]
 WantedBy=systemd-networkd.service
 U
+# The image is only as big as its contents. On the first boot, grow the root
+# partition and file system to fill the card. If power is lost halfway, the
+# next mount replays the journal but keeps using the old size, and resizing
+# again then crashes the kernel. So a check is made due until the job is done:
+# it runs at the next boot, restarts the board, and the growth starts afresh.
+cat > /tmp/r/usr/local/sbin/grow-root <<'U'
+#!/bin/sh
+set -e
+tune2fs -c 1 -C 100 /dev/mmcblk0p2 >/dev/null; sync
+echo ', +' | sfdisk -q --no-reread --no-tell-kernel -N 2 /dev/mmcblk0
+partx -u --nr 2 /dev/mmcblk0
+resize2fs /dev/mmcblk0p2
+sync
+tune2fs -c -1 -C 0 /dev/mmcblk0p2 >/dev/null
+touch /var/lib/root-grown; sync
+U
+chmod +x /tmp/r/usr/local/sbin/grow-root
+cat > /tmp/r/etc/systemd/system/grow-root.service <<'U'
+[Unit]
+Description=Grow the root file system to fill the card
+ConditionPathExists=!/var/lib/root-grown
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/grow-root
+[Install]
+WantedBy=multi-user.target
+U
 ln -sf /run/systemd/resolve/stub-resolv.conf /tmp/r/etc/resolv.conf
 # Quiet, steady playback: small journal, no swap churn on the card
 mkdir -p /tmp/r/etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=50M\n' > /tmp/r/etc/systemd/journald.conf.d/size.conf
 
-# Log in as root on the serial console. image.sh adds an SSH key or password if asked.
-mkdir -p /tmp/r/etc/systemd/system/serial-getty@ttyPS0.service.d
-printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --keep-baud 115200 %%I $TERM\n' \
-  > /tmp/r/etc/systemd/system/serial-getty@ttyPS0.service.d/autologin.conf
+# One user, roon, with sudo. Root cannot log in anywhere. image.sh sets the
+# password and adds an SSH key if asked.
+chroot /tmp/r useradd -m -u 1000 -s /bin/bash -G sudo,adm,audio,video roon
+chroot /tmp/r passwd -q -l root
+printf 'PermitRootLogin no\nPasswordAuthentication yes\n' > /tmp/r/etc/ssh/sshd_config.d/login.conf
 # Fresh host keys and machine ID on each board
 rm -f /tmp/r/etc/ssh/ssh_host_*; : > /tmp/r/etc/machine-id
 cat > /tmp/r/etc/systemd/system/ssh-hostkeys.service <<'U'
@@ -106,13 +141,14 @@ pip download -q --no-deps --require-hashes -r /w/screen/requirements.txt -d /tmp
 for w in /tmp/whl/*.whl; do python3 -m zipfile -e $w $s/lib; done
 for f in $(cd /w/screen && python3 -B -c 'import render; print(*render.FAMILIES)'); do
   cp /usr/share/fonts/*/noto/$f-Regular.tt[fc] $s/fonts/
+  [ $f = NotoSansCJK ] && continue    # 20 MB; those titles use the regular weight
   cp /usr/share/fonts/*/noto/$f-Bold.tt[fc] $s/fonts/ 2>/dev/null || true
 done
 chown -R 0:0 $s; chmod -R u=rwX,go=rX $s
 chroot /tmp/r python3 -m compileall -q /opt/roon-screen
 cp /w/screen/roon-screen.service /tmp/r/etc/systemd/system/
 
-chroot /tmp/r systemctl enable roon-screen fixed-mac ssh-hostkeys roonbridge systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon
+chroot /tmp/r systemctl enable grow-root roon-screen fixed-mac ssh-hostkeys roonbridge systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon
 echo "--- Roon Bridge self-check under emulation"
 chroot /tmp/r bash -c 'cd /opt/RoonBridge && ./check.sh' || true
 rm -rf /tmp/r/var/cache/apt/* /tmp/r/var/lib/apt/lists/*

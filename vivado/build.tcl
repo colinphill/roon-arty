@@ -67,5 +67,7 @@ set wns [get_property SLACK [get_timing_paths -setup]]
 set whs [get_property SLACK [get_timing_paths -hold]]
 puts "RESULT $top $chip WNS=$wns WHS=$whs"
 if {$wns < 0 || $whs < 0} {error "timing not met"}
+# Most of the chip is empty, so this makes the file far smaller and quicker to load
+set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 write_bitstream -force $out/$top.bit
 puts "RESULT $top $chip bitstream written"

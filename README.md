@@ -25,13 +25,14 @@ in simulation and emulation.
 
 The SD images work on both boards: U-Boot loads the design that matches the chip.
 
-By default the image has no SSH key and no password; only the serial console logs in, as root.
-Set these when building the image to change that:
+Log in on the serial console or over SSH as user `roon`, password `roon`, who can use `sudo`. Root
+cannot log in. The default password is public, so change it unless you trust everyone on your network:
+run `passwd` on the board, or set these when building the image:
 
-    SSH_KEY="$(cat ~/.ssh/id_ed25519.pub)" linux/build.sh image    # log in as root over SSH with this key
-    ROOT_PASSWORD=... linux/build.sh image                         # set root's password, for SSH too
+    ROOT_PASSWORD=... linux/build.sh image                         # another password for roon
+    SSH_KEY="$(cat ~/.ssh/id_ed25519.pub)" linux/build.sh image    # also let roon log in with this key
 
-The serial console never asks for a password.
+The first boot grows the root file system to fill the card.
 
 If the processor settings in `vivado/` change, copy `ps7_init_gpl.[ch]` from
 `build/top_arty_7020/ip/arty_ps7/` to `linux/` and rebuild U-Boot.
@@ -59,7 +60,7 @@ LFE, SL, SR. Start with the volume low.
 
 ## Player
 
-Write `build/out/sdcard.img` to a microSD card, set the boot jumper to SD, connect Ethernet and
+Write `build/out/sdcard.img.xz` to a microSD card, set the boot jumper to SD, connect Ethernet and
 HDMI, and power up. In Roon, open Settings > Audio, enable "Arty HDMI", then in its device setup
 choose Native for DSD playback and the channel layout your receiver uses.
 
@@ -67,7 +68,7 @@ Useful checks over SSH or the serial console (115200 baud):
 
     cat /proc/asound/card0/eld#0.0             # what the receiver says it accepts
     cat /proc/asound/card0/pcm0p/sub0/hw_params  # what Roon is sending: look for DSD_U32_BE
-    dmesg | grep roon-hdmi
+    sudo dmesg | grep roon-hdmi
 
 ## Now-playing screen
 
@@ -85,7 +86,7 @@ priority with a CPU limit, so sound comes first. To look closer, or to switch it
 
     journalctl -u roon-screen
     cat /sys/bus/platform/devices/43c01000.hdmi-screen/late_frames    # should stay at 0
-    systemctl disable --now roon-screen
+    sudo systemctl disable --now roon-screen
 
 ## Driver options
 

@@ -2,9 +2,9 @@
 # Usage: linux/build.sh [uboot] [kernel] [driver] [rootfs] [image]   (default: all five)
 #        linux/build.sh tone      SD card with the tone test only; needs the uboot step and top_tone
 #        linux/build.sh screentest   test the now-playing program
-# Logins, for the image step (by default there is only the serial console):
-#   SSH_KEY         public key allowed to log in as root over SSH
-#   ROOT_PASSWORD   root's password, which SSH then accepts too
+# Logins, for the image step. The user is roon, who has sudo; root cannot log in.
+#   ROOT_PASSWORD   password for roon, on the serial console and over SSH (default: roon)
+#   SSH_KEY         public key that lets roon log in over SSH
 # Everything runs in the roon-arty-build container; results go to build/out.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

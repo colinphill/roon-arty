@@ -9,5 +9,5 @@ else
 fi
 load mmc 0:1 0x02000000 zImage
 load mmc 0:1 0x03100000 roon.dtb
-setenv bootargs console=ttyPS0,115200 root=/dev/mmcblk0p2 rootfstype=ext4 rw rootwait
+setenv bootargs console=ttyPS0,115200 root=/dev/mmcblk0p2 rootfstype=ext4 ro fsck.repair=yes rootwait
 bootz 0x02000000 - 0x03100000
