@@ -1,11 +1,11 @@
-// Stand-alone test image for the Arty Z7: no processor.
+// Stand-alone test image for the Arty Z7: no software, but the processor must have been set up
+// (by U-Boot or over JTAG) because it supplies the clock.
 //   BTN0       next format (the four LEDs show the number, 0 to 7)
 //   SW0 up     one channel at a time, two seconds each; down: all channels
 //   LED4 green clocks locked       LED5 blue  receiver detected
 module top_tone
   import hdmi_pkg::*;
 (
-  input  logic       clk125,
   input  logic       btn0,
   input  logic       sw0,
   input  logic       hdmi_tx_hpdn,
@@ -15,10 +15,14 @@ module top_tone
   output logic       hdmi_tx_clk_p, hdmi_tx_clk_n,
   output logic [2:0] hdmi_tx_d_p, hdmi_tx_d_n
 );
+  logic clk100, rst_n;
+  ps_clk u_ps (.clk100, .rst_n);
+
   logic pclk, prst, locked;
   logic [2:0][9:0] tmds;
   hdmi_phy u_phy (
-    .clk125, .pclk, .prst, .locked, .tmds, .hdmi_clk_p(hdmi_tx_clk_p), .hdmi_clk_n(hdmi_tx_clk_n),
+    .clk100, .rst_n, .pclk, .prst, .locked, .tmds,
+    .hdmi_clk_p(hdmi_tx_clk_p), .hdmi_clk_n(hdmi_tx_clk_n),
     .hdmi_d_p(hdmi_tx_d_p), .hdmi_d_n(hdmi_tx_d_n));
 
   // Format table

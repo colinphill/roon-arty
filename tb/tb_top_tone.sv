@@ -4,12 +4,10 @@
 `timescale 1ns/1ps
 module tb_top_tone;
   import hdmi_codes_pkg::*;
-  logic clk125 = 0;
-  always #4 clk125 = ~clk125;
   logic [3:0] led;
   logic l4, l5, cp, cn;
   logic [2:0] dp, dn;
-  top_tone dut (.clk125, .btn0(1'b0), .sw0(1'b0), .hdmi_tx_hpdn(1'b0), .led, .led4_g(l4), .led5_b(l5),
+  top_tone dut (.btn0(1'b0), .sw0(1'b0), .hdmi_tx_hpdn(1'b0), .led, .led4_g(l4), .led5_b(l5),
                 .hdmi_tx_clk_p(cp), .hdmi_tx_clk_n(cn), .hdmi_tx_d_p(dp), .hdmi_tx_d_n(dn));
 
   int errors = 0;

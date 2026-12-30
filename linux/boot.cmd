@@ -1,9 +1,9 @@
 # Load the FPGA first: the kernel drivers read its registers at start-up.
-# U-Boot refuses a design made for another chip, so try the Z7-20's, then the Z7-10's.
+# U-Boot refuses a design made for another chip, so try the 7020's, then the 7010's.
 if load mmc 0:1 0x04000000 player_7020.bit && fpga loadb 0 0x04000000 ${filesize}; then
-  echo "Loaded the Arty Z7-20 design"
+  echo "Loaded the 7020 design"
 elif load mmc 0:1 0x04000000 player_7010.bit && fpga loadb 0 0x04000000 ${filesize}; then
-  echo "Loaded the Arty Z7-10 design"
+  echo "Loaded the 7010 design"
 else
   echo "ERROR: no FPGA design loaded. There will be no sound or picture."
 fi

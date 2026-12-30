@@ -1,9 +1,9 @@
-// 125 MHz board clock to 74.25 MHz pixel and 371.25 MHz serial clocks.
-// MMCM: 125 / 5 * 37.125 = 928.125 MHz, / 12.5 = 74.25 MHz exactly.
+// 100 MHz processor clock to 74.25 MHz pixel and 371.25 MHz serial clocks.
+// MMCM: 100 / 4 * 37.125 = 928.125 MHz, / 12.5 = 74.25 MHz exactly.
 // PLL:  74.25 * 20 = 1485 MHz, / 4 = 371.25 MHz, / 20 = 74.25 MHz.
 module clk_gen (
-  input  logic clk125,
-  input  logic rst,
+  input  logic clk100,
+  input  logic rst,      // hold while clk100 may be stopped or changing
   output logic pclk,
   output logic sclk,     // 5x pclk, for DDR serialisers
   output logic locked
@@ -12,10 +12,10 @@ module clk_gen (
   logic pl_fb, pl_p, pl_s;
 
   MMCME2_BASE #(
-    .BANDWIDTH("LOW"), .CLKIN1_PERIOD(8.000), .DIVCLK_DIVIDE(5),
+    .BANDWIDTH("LOW"), .CLKIN1_PERIOD(10.000), .DIVCLK_DIVIDE(4),
     .CLKFBOUT_MULT_F(37.125), .CLKOUT0_DIVIDE_F(12.500)
   ) u_mmcm (
-    .CLKIN1(clk125), .CLKFBIN(mm_fb), .CLKFBOUT(mm_fb), .CLKFBOUTB(),
+    .CLKIN1(clk100), .CLKFBIN(mm_fb), .CLKFBOUT(mm_fb), .CLKFBOUTB(),
     .CLKOUT0(mm_out), .CLKOUT0B(), .CLKOUT1(), .CLKOUT1B(), .CLKOUT2(),
     .CLKOUT2B(), .CLKOUT3(), .CLKOUT3B(), .CLKOUT4(), .CLKOUT5(), .CLKOUT6(),
     .LOCKED(mm_lock), .PWRDWN(1'b0), .RST(rst));

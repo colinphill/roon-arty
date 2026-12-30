@@ -48,6 +48,10 @@ print("ok   console asks for a login, sudo asks for the password")
 run("stty cols 200; dmesg -n 1; export TERM=dumb; systemctl stop roonbridge roon-screen")
 check("kernel", "uname -r", r"6\.12.*-roon")
 check("fixed MAC address", "cat /etc/systemd/network/eth.network.d/mac.conf; cat /sys/class/net/e*0/address", r"MACAddress=(02(?::\w\w){5}).*\1")
+check("network gets an address", "for i in $(seq 60); do ip -4 -o addr show | grep 10.0.2 && break; sleep 1; done", "10\\.0\\.2\\.", t=120)
+if os.environ.get("BOARD") == "hellofpga":
+    check("board name", "tr -d '\\0' < /proc/device-tree/model", "HelloFPGA")
+    check("Ethernet converter driver in use", "readlink /sys/bus/mdio_bus/devices/*:08/driver", "xgmiitorgmii")
 check("root file system fills the card", "for i in $(seq 90); do [ -e /var/lib/root-grown ] && break; sleep 2; done; systemctl is-failed grow-root; df -m --output=size / | tail -1", r"inactive\s+3[6-9]\d\d$", t=240)
 # --- SSH logins
 def ssh(pw, user="roon"):

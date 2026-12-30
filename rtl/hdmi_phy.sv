@@ -1,6 +1,7 @@
 // Clocks, pixel-domain reset and the four TMDS lanes.
 module hdmi_phy (
-  input  logic            clk125,
+  input  logic            clk100,
+  input  logic            rst_n,     // asynchronous
   output logic            pclk,
   output logic            prst,
   output logic            locked,
@@ -9,7 +10,7 @@ module hdmi_phy (
   output logic [2:0]      hdmi_d_p, hdmi_d_n
 );
   logic sclk;
-  clk_gen u_clk (.clk125, .rst(1'b0), .pclk, .sclk, .locked);
+  clk_gen u_clk (.clk100, .rst(~rst_n), .pclk, .sclk, .locked);
 
   // Asserts at once, releases 8 clocks after lock.
   (* ASYNC_REG = "TRUE" *) logic [7:0] sr = '1;

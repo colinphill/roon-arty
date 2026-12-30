@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0+
+/* The player design in the FPGA, the same on every board. */
+
+/* PS I2C0 is routed through the FPGA to the HDMI output's DDC pins. */
+&i2c0 {
+	status = "okay";
+	clock-frequency = <100000>;
+};
+
+/ {
+	fpga-audio {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		interrupt-parent = <&intc>;
+		ranges;
+
+		hdmi_audio: hdmi-audio@43c00000 {
+			compatible = "roon-arty,hdmi-audio-1.0";
+			reg = <0x43c00000 0x1000>;
+			interrupts = <0 29 4>;		/* IRQ_F2P[0], level high */
+			ddc-i2c-bus = <&i2c0>;
+		};
+
+		hdmi_screen: hdmi-screen@43c01000 {
+			compatible = "roon-arty,hdmi-screen-1.0";
+			reg = <0x43c01000 0x1000>;
+			interrupts = <0 30 4>;		/* IRQ_F2P[1], level high */
+		};
+	};
+};

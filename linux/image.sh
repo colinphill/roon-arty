@@ -1,14 +1,18 @@
 #!/bin/bash
-# Assemble build/out/sdcard.img and sdcard.img.xz: a 64 MB FAT boot partition and
-# an ext4 root with a little free space, which grows to fill the card on first boot.
+# Assemble sdcard.img and sdcard.img.xz in the board's output folder (the argument): a
+# 64 MB FAT boot partition and an ext4 root with a little free space, which grows to fill the card on first boot.
 # Uses no loop devices or mounts.
 set -euo pipefail
-out=/w/build/out; img=$out/sdcard.img; t=/tmp/img; mkdir -p $t/r
+out=/w/build/out; bout=$1; img=$bout/sdcard.img; t=/tmp/img; mkdir -p $t/r
 boot_mb=64
 truncate -s ${boot_mb}M $t/boot.fat; mkfs.vfat -F 32 -n BOOT $t/boot.fat >/dev/null
 mkimage -A arm -T script -C none -d /w/linux/boot.cmd $t/boot.scr >/dev/null
-mcopy -i $t/boot.fat $out/BOOT.BIN $out/u-boot.img $t/boot.scr $out/zImage $out/roon.dtb /w/screen/screen.conf ::
-for chip in 7020 7010; do mcopy -i $t/boot.fat /w/build/top_arty_$chip/top_arty.bit ::player_$chip.bit; done
+mcopy -i $t/boot.fat $bout/BOOT.BIN $bout/u-boot.img $t/boot.scr $out/zImage $bout/roon.dtb /w/screen/screen.conf ::
+if [ $BOARD = hellofpga ]; then
+  mcopy -i $t/boot.fat /w/build/top_player_hellofpga/top_player.bit ::player_7020.bit
+else
+  for chip in 7020 7010; do mcopy -i $t/boot.fat /w/build/top_player_$chip/top_player.bit ::player_$chip.bit; done
+fi
 tar -C $t/r -xpf $out/rootfs.tar
 # The modules may be newer than the root file system
 rm -rf $t/r/lib/modules; cp -a $out/modules/lib/modules $t/r/lib/; chown -R 0:0 $t/r/lib/modules
